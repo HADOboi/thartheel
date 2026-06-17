@@ -9,7 +9,7 @@ https://thartheel-sand.vercel.app
 ## Features
 
 ### Quran Recitation Tracking
-![recitation view](README-assets/recitation-view.png)
+<img width="1366" height="720" alt="recitation-view" src="https://github.com/user-attachments/assets/39d8e45b-81ce-48bc-b18b-571d0d8a14d2" />
 
 * Track reading progress page-by-page
 * Resume from the last reading position
@@ -17,6 +17,7 @@ https://thartheel-sand.vercel.app
 * Khatm progress tracking
 
 ### Memorization (Hifdh) Tracking
+<img width="1366" height="720" alt="hifdh-view" src="https://github.com/user-attachments/assets/0c1a4d05-561d-4e30-b7d7-0b28a042b388" />
 
 * Mark memorized ayahs
 * Track memorization progress
@@ -36,6 +37,7 @@ https://thartheel-sand.vercel.app
 * User-specific data isolation
 
 ### User Accounts
+<img width="1366" height="720" alt="google-login" src="https://github.com/user-attachments/assets/5e7047fd-17e6-4b56-966b-8c0e0502f21b" />
 
 * Secure Google Authentication
 * Independent progress per user

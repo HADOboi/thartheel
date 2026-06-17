@@ -9,6 +9,7 @@ https://thartheel-sand.vercel.app
 ## Features
 
 ### Quran Recitation Tracking
+![recitation view](README-assets/recitation-view.png)
 
 * Track reading progress page-by-page
 * Resume from the last reading position

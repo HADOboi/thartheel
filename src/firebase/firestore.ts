@@ -4,9 +4,7 @@ import {
   getDoc, 
   setDoc, 
   addDoc, 
-  getDocs,
-  serverTimestamp, 
-  writeBatch 
+  serverTimestamp 
 } from 'firebase/firestore';
 import { db, auth } from './config';
 
@@ -45,9 +43,6 @@ export interface FirestoreAppState {
 }
 
 const USERS_COLLECTION = 'users';
-const LEGACY_USER_STATE_COLLECTION = 'user_state';
-const LEGACY_STATE_DOC_ID = 'thartheel';
-const LEGACY_HABIT_LOGS_COLLECTION = 'habit_logs';
 
 export enum OperationType {
   CREATE = 'create',
@@ -170,151 +165,4 @@ export async function logPageCompletionToFirestore(pageRead: number, dateStr: st
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
-}
-
-/**
- * Migrates existing Firestore single-user data or localStorage data to the new user's document
- */
-export async function checkAndMigrateToUserAccount(userId: string): Promise<FirestoreAppState | null> {
-  if (!db) return null;
-
-  try {
-    // 1. Check if user already has data at users/{userId}
-    const userDocRef = doc(db, USERS_COLLECTION, userId);
-    const userDocSnap = await getDoc(userDocRef);
-
-    if (userDocSnap.exists()) {
-      console.log(`User-specific document exists for UID: ${userId}. Loading current state.`);
-      return userDocSnap.data() as FirestoreAppState;
-    }
-
-    // 2. Checking if any single-user data exists in the old user_state/thartheel location
-    console.log(`No active data at users/${userId}. Interrogating legacy document for cloud-to-cloud migration...`);
-    const legacyDocRef = doc(db, LEGACY_USER_STATE_COLLECTION, LEGACY_STATE_DOC_ID);
-    const legacyDocSnap = await getDoc(legacyDocRef);
-
-    if (!legacyDocSnap.exists()) {
-      console.log('No legacy cloud single-user database state found to migrate. Triggering fallback localStorage checker...');
-      return await checkAndMigrateFromLocalStorage(userId);
-    }
-
-    console.log(`Found legacy data in ${LEGACY_USER_STATE_COLLECTION}/${LEGACY_STATE_DOC_ID}. Commencing complete user account migration...`);
-    const legacyState = legacyDocSnap.data() as FirestoreAppState;
-
-    // A. Write state mapping to users/{userId}
-    const dataToSave = {
-      app_meta: legacyState.app_meta || {},
-      quran_recite_tracker: legacyState.quran_recite_tracker || {},
-      quran_hifdh_tracker: legacyState.quran_hifdh_tracker || {},
-      streak: legacyState.streak || {},
-      migratedFromLegacy: true,
-      updated_at: serverTimestamp(),
-    };
-    await setDoc(userDocRef, dataToSave);
-
-    // B. Re-route and migrate flat habit_logs to the users/{userId}/habit_logs subcollection
-    const legacyLogsColRef = collection(db, LEGACY_HABIT_LOGS_COLLECTION);
-    const legacyLogsSnap = await getDocs(legacyLogsColRef);
-    
-    if (!legacyLogsSnap.empty) {
-      console.log(`Found ${legacyLogsSnap.size} legacy flat habit logs. Migrating to user's nested collection...`);
-      const userLogsColRef = collection(db, USERS_COLLECTION, userId, 'habit_logs');
-      
-      // Execute in batches of 500 to protect limits
-      let batch = writeBatch(db);
-      let count = 0;
-      
-      for (const logDoc of legacyLogsSnap.docs) {
-        const logData = logDoc.data();
-        const newLogDocRef = doc(userLogsColRef);
-        
-        batch.set(newLogDocRef, {
-          habitId: logData.habitId || 'thartheel',
-          date: logData.date,
-          completed: logData.completed !== undefined ? logData.completed : true,
-          pageRead: logData.pageRead || 1,
-          pagesCompleted: logData.pagesCompleted || 1,
-          timestamp: logData.timestamp || serverTimestamp(),
-        });
-        
-        count++;
-        if (count === 480) {
-          await batch.commit();
-          batch = writeBatch(db);
-          count = 0;
-        }
-      }
-      
-      if (count > 0) {
-        await batch.commit();
-      }
-      console.log('Successfully completed nested habit log migration.');
-    }
-
-    return legacyState;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `migration_to_${userId}`);
-    return null;
-  }
-}
-
-/**
- * Check and perform the migration from localStorage to Firestore for user
- */
-export async function checkAndMigrateFromLocalStorage(userId: string): Promise<FirestoreAppState | null> {
-  if (!db) return null;
-
-  try {
-    // Checking localStorage
-    const localDataRaw = localStorage.getItem('thartheel-storage');
-    if (!localDataRaw) {
-      console.log('No local storage data found for migration.');
-      return null;
-    }
-
-    console.log('Migration trigger: Local storage exists. Commencing migration...');
-    const parsed = JSON.parse(localDataRaw);
-    const localState = (parsed.state || parsed) as FirestoreAppState;
-
-    if (localState) {
-      // 1. Save full state to users/{userId}
-      await saveStateToFirestore(localState, userId);
-
-      // 2. Log historical completed pages to users/{userId}/habit_logs subcollection
-      const completedHistory = localState.quran_recite_tracker?.completed_pages_history || [];
-      console.log(`Migrating ${completedHistory.length} historical completed pages from localStorage to users/${userId}/habit_logs...`);
-      
-      if (completedHistory.length > 0) {
-        const batch = writeBatch(db);
-        const userLogsColRef = collection(db, USERS_COLLECTION, userId, 'habit_logs');
-
-        const itemsToMigrate = completedHistory.slice(0, 480);
-        itemsToMigrate.forEach((entry) => {
-          const newDocRef = doc(userLogsColRef);
-          batch.set(newDocRef, {
-            habitId: 'thartheel',
-            date: entry.date,
-            completed: true,
-            pageRead: entry.actual_page,
-            pagesCompleted: 1,
-            timestamp: serverTimestamp(),
-          });
-        });
-        await batch.commit();
-
-        if (completedHistory.length > 480) {
-          for (let i = 480; i < completedHistory.length; i++) {
-            const entry = completedHistory[i];
-            await logPageCompletionToFirestore(entry.actual_page, entry.date, userId);
-          }
-        }
-      }
-
-      console.log('Migration from localStorage to Firestore user account completed successfully.');
-      return localState;
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `users/${userId}/migration_local_batch`);
-  }
-  return null;
 }

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { getCurrentDateString, getYesterdayDateString, daysBetween } from '../utils/dateUtils';
-import { saveStateToFirestore, logPageCompletionToFirestore, checkAndMigrateToUserAccount } from '../firebase/firestore';
+import { saveStateToFirestore, logPageCompletionToFirestore, loadStateFromFirestore } from '../firebase/firestore';
 import { auth, googleProvider } from '../firebase/config';
 import { signInWithPopup, signOut as firebaseSignOut, onAuthStateChanged, User } from 'firebase/auth';
 
@@ -410,8 +410,8 @@ export const useQuranStore = create<QuranStore>()((set, get) => ({
       if (currentUser) {
         set({ user: currentUser, isFirebaseLoading: true, firebaseError: null });
         try {
-          // Perform transparent data account migration from legacy DB or load existing structures
-          const state = await checkAndMigrateToUserAccount(currentUser.uid);
+          // Load existing structures or initialize brand new default user state if not exists
+          const state = await loadStateFromFirestore(currentUser.uid);
           if (state) {
             set({
               app_meta: {
@@ -429,7 +429,7 @@ export const useQuranStore = create<QuranStore>()((set, get) => ({
             // Check for streak reset
             get().checkStreakOnAppLoad();
           } else {
-            // Pristine configuration seed
+            // Pristine configuration seed: Brand new Google sub-account setup
             const defaultState = get();
             await saveStateToFirestore({
               app_meta: defaultState.app_meta,

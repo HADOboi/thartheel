@@ -1,20 +1,91 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Thartheel
 
-# Run and deploy your AI Studio app
+A modern Quran recitation and memorization tracking platform designed to help users maintain consistency, track progress, and build sustainable reading habits.
 
-This contains everything you need to run your app locally.
+## Live Demo
 
-View your app in AI Studio: https://ai.studio/apps/504d1642-c8c8-4390-b51a-63cbdfc4d376
+https://thartheel-sand.vercel.app
 
-## Run Locally
+## Features
 
-**Prerequisites:**  Node.js
+### Quran Recitation Tracking
 
+* Track reading progress page-by-page
+* Resume from the last reading position
+* Daily reading history
+* Khatm progress tracking
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+### Memorization (Hifdh) Tracking
+
+* Mark memorized ayahs
+* Track memorization progress
+* Review completed memorization
+
+### Streak System
+
+* Daily recitation streaks
+* Longest streak tracking
+* Reading consistency analytics
+
+### Cloud Synchronization
+
+* Google Sign-In
+* Firestore persistence
+* Multi-device support
+* User-specific data isolation
+
+### User Accounts
+
+* Secure Google Authentication
+* Independent progress per user
+* Private reading history and statistics
+
+## Tech Stack
+
+### Frontend
+
+* React
+* TypeScript
+* Vite
+* Material UI
+* Zustand
+
+### Backend Services
+
+* Firebase Authentication
+* Firebase Firestore
+
+### Deployment
+
+* Vercel
+
+## Architecture
+
+```text
+User
+  ↓
+Google Authentication
+  ↓
+Firebase Auth
+  ↓
+Firestore
+
+users/{uid}
+ ├── profile
+ ├── reading progress
+ ├── streak data
+ └── habit_logs
+```
+
+## Future Plans
+
+* HADO Nexus integration
+* Reading analytics dashboard
+* Enhanced memorization tracking
+* Mobile application
+
+## Author
+
+Abdul Haadi
+
+Built as part of the HADO Nexus ecosystem.

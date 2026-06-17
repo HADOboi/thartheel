@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net: Default-deny catch-all to prevent unauthorized resource access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions for auth verification
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Helper to evaluate if the requesting user is the authenticated owner of the application
+    // Note: Replace 'YOUR_OWNER_ANONYMOUS_UID_HERE' with your actual Anonymous UID from the Firestore Auth console.
+    function isOwner() {
+      return isSignedIn() && (
+        request.auth.uid == 'YOUR_OWNER_ANONYMOUS_UID_HERE' || 
+        request.auth.uid == 'CHANGE_ME_TO_YOUR_ACTUAL_ANONYMOUS_UID'
+      );
+    }
+
+    // Validation blueprints for our entities
+    function isValidUserState(data) {
+      return data.keys().hasAll(['app_meta', 'quran_recite_tracker', 'quran_hifdh_tracker', 'streak'])
+        && data.app_meta is map
+        && data.quran_recite_tracker is map
+        && data.quran_hifdh_tracker is map
+        && data.streak is map;
+    }
+
+    function isValidHabitLog(data) {
+      return data.keys().hasAll(['habitId', 'date', 'completed', 'pageRead', 'pagesCompleted'])
+        && data.habitId == 'thartheel'
+        && data.date is string
+        && data.date.size() <= 32
+        && data.completed is bool
+        && data.pageRead is int
+        && data.pageRead >= 1
+        && data.pageRead <= 604
+        && data.pagesCompleted is int;
+    }
+
+    // 1. User state configuration
+    match /user_state/{docId} {
+      // Anyone signed in (including anonymous visitors) can view the app state to explore the owner's progress
+      allow get: if isSignedIn();
+      
+      // Only the authenticated single-user owner can write/update the state
+      allow create, update: if isOwner() && isValidUserState(request.resource.data);
+      allow delete: if isOwner();
+    }
+
+    // 2. Habit logs collection
+    match /habit_logs/{docId} {
+      // Anyone signed in can view habit logs to see historical progress stats
+      allow get, list: if isSignedIn();
+      
+      // Only the authenticated single-user owner can add or modify logs
+      allow create: if isOwner() && isValidHabitLog(request.resource.data);
+      allow update: if isOwner() && isValidHabitLog(request.resource.data);
+      allow delete: if isOwner();
+    }
+  }
+}

@@ -20,21 +20,21 @@ interface SidebarProps {
 
 export default function Sidebar({ activeSection, setActiveSection }: SidebarProps) {
   const streak = useQuranStore((state) => state.streak.current_streak);
+  const readingDays = useQuranStore((state) => state.streak.reading_days) || [];
+  const lastStreakDate = useQuranStore((state) => state.streak.last_streak_date);
   const totalCompleted = useQuranStore((state) => state.quran_recite_tracker.completed_pages_history.length);
+  const completedHistory = useQuranStore((state) => state.quran_recite_tracker.completed_pages_history);
   const cycle = useQuranStore((state) => state.quran_recite_tracker.khatm_cycle);
-  const lastReadDate = useQuranStore((state) => state.quran_recite_tracker.last_read_date);
   const today = getCurrentDateString();
-  const isCompletedToday = lastReadDate === today;
+  const isCompletedToday = lastStreakDate === today || readingDays.includes(today);
 
-    // Let's calculate overall progress %
+  // Let's calculate overall progress %
   const progressPercent = ((totalCompleted / 604) * 100).toFixed(1);
 
   // Generate the current week days (starting Monday) to display progression
   const getPastSevenDays = () => {
     const days = [];
     const dateLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    const completedHistory = useQuranStore.getState().quran_recite_tracker.completed_pages_history;
-
     const todayDate = new Date();
     const todayDayOfWeek = todayDate.getDay(); // 0 is Sunday, 1 is Monday ... 6 is Saturday
     
@@ -54,7 +54,7 @@ export default function Sidebar({ activeSection, setActiveSection }: SidebarProp
       const dateStr = `${year}-${month}-${day}`;
       
       const label = dateLabels[i];
-      const isDone = completedHistory.some((h) => h.date === dateStr);
+      const isDone = completedHistory.some((h) => h.date === dateStr) || readingDays.includes(dateStr);
       const isToday = d.toDateString() === todayDate.toDateString();
 
       days.push({ label, isDone, isToday, dateStr });
@@ -261,7 +261,8 @@ export default function Sidebar({ activeSection, setActiveSection }: SidebarProp
           
           <button 
             onClick={() => {
-              if (confirm('Reset all localStorage data and start Thartheel over? This is irreversible.')) {
+              if (confirm('Reset all database and local data and start Thartheel over? This is irreversible.')) {
+                // Clear both local storage and let the user re-seed/re-migrate next time
                 localStorage.removeItem('thartheel-storage');
                 window.location.reload();
               }
@@ -271,6 +272,16 @@ export default function Sidebar({ activeSection, setActiveSection }: SidebarProp
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Reset Data</span>
           </button>
+        </div>
+
+        {/* HADO Badge */}
+        <div className="mt-2 pt-3 border-t border-dark-border/40 text-center select-none">
+          <div className="inline-block w-full px-2.5 py-1.5 rounded-lg bg-[#39ff14]/5 border border-[#39ff14]/15 text-[10px] font-mono text-[#39ff14] font-bold tracking-tight">
+            Built and used by HADO
+            <div className="text-[8px] text-dark-muted font-normal tracking-wider uppercase mt-0.5">
+              Personal Single-User System
+            </div>
+          </div>
         </div>
       </div>
     </aside>

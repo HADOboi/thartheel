@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
-import { getAuth } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 
 const metaEnv = (import.meta as any).env || {};
 
@@ -27,4 +27,5 @@ const app = isConfigValid
 
 export const db = app ? getFirestore(app) : null;
 export const auth = app ? getAuth(app) : null;
+export const googleProvider = new GoogleAuthProvider();
 

@@ -28,6 +28,9 @@ export default function Sidebar({ activeSection, setActiveSection }: SidebarProp
   const today = getCurrentDateString();
   const isCompletedToday = lastStreakDate === today || readingDays.includes(today);
 
+  const user = useQuranStore((state) => state.user);
+  const logout = useQuranStore((state) => state.logout);
+
   // Let's calculate overall progress %
   const progressPercent = ((totalCompleted / 604) * 100).toFixed(1);
 
@@ -274,15 +277,46 @@ export default function Sidebar({ activeSection, setActiveSection }: SidebarProp
           </button>
         </div>
 
-        {/* HADO Badge */}
-        <div className="mt-2 pt-3 border-t border-dark-border/40 text-center select-none">
-          <div className="inline-block w-full px-2.5 py-1.5 rounded-lg bg-[#39ff14]/5 border border-[#39ff14]/15 text-[10px] font-mono text-[#39ff14] font-bold tracking-tight">
-            Built and used by HADO
-            <div className="text-[8px] text-dark-muted font-normal tracking-wider uppercase mt-0.5">
-              Personal Single-User System
+        {/* User Account / Profile Badge */}
+        {user && (
+          <div className="mt-2 pt-3 border-t border-dark-border/40 select-none">
+            <div className="flex items-center space-x-2.5 px-1 py-1">
+              {user.photoURL ? (
+                <img 
+                  referrerPolicy="no-referrer"
+                  src={user.photoURL} 
+                  alt={user.displayName || 'User'} 
+                  className="w-8 h-8 rounded-full border border-[#39ff14]/20"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-dark-surface border border-dark-border flex items-center justify-center text-[10px] font-mono text-[#39ff14] font-bold">
+                  {user.displayName?.slice(0, 2).toUpperCase() || user.email?.slice(0, 2).toUpperCase() || 'U'}
+                </div>
+              )}
+              
+              <div className="flex-1 min-w-0 text-left">
+                <p className="text-[10px] font-mono font-bold text-white truncate leading-tight">
+                  {user.displayName || 'Authorized User'}
+                </p>
+                <p className="text-[8px] font-mono text-dark-muted truncate mt-0.5">
+                  {user.email || 'Google Account'}
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  if (confirm('Are you sure you want to sign out of Thartheel?')) {
+                    logout();
+                  }
+                }}
+                className="p-1.5 rounded-lg hover:bg-red-950/20 hover:text-red-400 text-dark-muted border border-transparent hover:border-red-500/20 transition-all cursor-pointer shrink-0"
+                title="Sign Out"
+              >
+                <LogOut className="w-3.5 h-3.5" strokeWidth={2.5} />
+              </button>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </aside>
   );

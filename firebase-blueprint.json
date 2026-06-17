@@ -1,76 +1,27 @@
 {
-  "entities": {
-    "UserState": {
-      "title": "UserState",
-      "description": "Global application state including recite/hifdh tracking and streaks",
-      "type": "object",
-      "properties": {
-        "app_meta": {
-          "type": "object",
-          "description": "App settings like active theme and view mode"
-        },
-        "quran_recite_tracker": {
-          "type": "object",
-          "description": "Quran recitation log and history"
-        },
-        "quran_hifdh_tracker": {
-          "type": "object",
-          "description": "Hifdh memorization progress and manifest"
-        },
-        "streak": {
-          "type": "object",
-          "description": "Reading streak and active days"
-        },
-        "updated_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update"
-        }
-      },
-      "required": ["app_meta", "quran_recite_tracker", "quran_hifdh_tracker", "streak"]
+  "collections": [
+    {
+      "name": "users",
+      "fields": {
+        "app_meta": "map",
+        "quran_recite_tracker": "map",
+        "quran_hifdh_tracker": "map",
+        "streak": "map",
+        "migratedFromLegacy": "boolean",
+        "updatedAt": "timestamp"
+      }
     },
-    "HabitLog": {
-      "title": "HabitLog",
-      "description": "A single page completion in the raw activity habit log",
-      "type": "object",
-      "properties": {
-        "habitId": {
-          "type": "string",
-          "description": "Unique identifier for the habit tracked, always thartheel"
-        },
-        "date": {
-          "type": "string",
-          "description": "Date string of the completion"
-        },
-        "completed": {
-          "type": "boolean",
-          "description": "Completion status flag"
-        },
-        "pageRead": {
-          "type": "integer",
-          "description": "The page index that was read"
-        },
-        "pagesCompleted": {
-          "type": "integer",
-          "description": "Number of pages completed in this record"
-        },
-        "timestamp": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Metadata server timestamp when tracked"
-        }
-      },
-      "required": ["habitId", "date", "completed", "pageRead", "pagesCompleted"]
+    {
+      "name": "users/{userId}/habit_logs",
+      "fields": {
+        "habitId": "string",
+        "date": "string",
+        "completed": "boolean",
+        "pageRead": "number",
+        "pagesCompleted": "number",
+        "timestamp": "timestamp"
+      }
     }
-  },
-  "firestore": {
-    "/user_state/{userId}": {
-      "schema": "UserState",
-      "description": "Stores user-specific settings, state, and trackers"
-    },
-    "/habit_logs/{logId}": {
-      "schema": "HabitLog",
-      "description": "Stores raw completed pages sequentially"
-    }
-  }
+  ],
+  "rulesPath": "firestore.rules"
 }

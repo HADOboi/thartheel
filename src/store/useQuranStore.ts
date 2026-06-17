@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { getCurrentDateString, getYesterdayDateString, daysBetween } from '../utils/dateUtils';
-import { checkAndMigrateFromLocalStorage, saveStateToFirestore, logPageCompletionToFirestore, ensureAnonymousAuth } from '../firebase/firestore';
+import { saveStateToFirestore, logPageCompletionToFirestore, checkAndMigrateToUserAccount } from '../firebase/firestore';
+import { auth, googleProvider } from '../firebase/config';
+import { signInWithPopup, signOut as firebaseSignOut, onAuthStateChanged, User } from 'firebase/auth';
 
 export interface CompletedPage {
   actual_page: number;
@@ -50,6 +52,7 @@ export interface QuranStore {
   streak: Streak;
   isFirebaseLoading: boolean;
   firebaseError: string | null;
+  user: User | null;
 
   // Actions
   toggleViewMode: () => void;
@@ -71,10 +74,14 @@ export interface QuranStore {
   // Streak engine
   checkStreakOnAppLoad: () => void;
   initFirestoreStore: () => Promise<void>;
+
+  // Authentication actions
+  signInWithGoogle: () => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 let isInitialized = false;
-let isSaving = false;
+let saveTimeout: any = null;
 
 export const useQuranStore = create<QuranStore>()((set, get) => ({
   // Initial States
@@ -105,6 +112,7 @@ export const useQuranStore = create<QuranStore>()((set, get) => ({
   },
   isFirebaseLoading: true,
   firebaseError: null,
+  user: null,
 
   // Actions
   toggleViewMode: () => set((state) => ({
@@ -174,7 +182,7 @@ export const useQuranStore = create<QuranStore>()((set, get) => ({
     );
 
     if (!alreadyReadPage) {
-      // Log to raw activity collection 'habit_logs'
+      // Log to nested collection 'users/{id}/habit_logs'
       logPageCompletionToFirestore(currentPage, today);
 
       // Add current page to completion history
@@ -251,7 +259,7 @@ export const useQuranStore = create<QuranStore>()((set, get) => ({
     );
 
     if (!alreadyReadPage) {
-      // Log to raw activity collection 'habit_logs'
+      // Log to nested collection 'users/{id}/habit_logs'
       logPageCompletionToFirestore(actualPage, today);
 
       set((state) => {
@@ -392,51 +400,124 @@ export const useQuranStore = create<QuranStore>()((set, get) => ({
   },
 
   initFirestoreStore: async () => {
+    if (!auth) {
+      set({ isFirebaseLoading: false, firebaseError: 'Firebase Auth is not pre-configured.' });
+      return;
+    }
+
+    // Set up active listener for user session updates
+    onAuthStateChanged(auth, async (currentUser) => {
+      if (currentUser) {
+        set({ user: currentUser, isFirebaseLoading: true, firebaseError: null });
+        try {
+          // Perform transparent data account migration from legacy DB or load existing structures
+          const state = await checkAndMigrateToUserAccount(currentUser.uid);
+          if (state) {
+            set({
+              app_meta: {
+                active_theme: state.app_meta?.active_theme ?? 'dark',
+                current_view_mode: state.app_meta?.current_view_mode ?? 'recite',
+                current_sub_tab: state.app_meta?.current_sub_tab ?? 'juz',
+                active_reading_page: state.app_meta?.active_reading_page ?? null,
+                is_history_view: state.app_meta?.is_history_view ?? false,
+              },
+              quran_recite_tracker: state.quran_recite_tracker || get().quran_recite_tracker,
+              quran_hifdh_tracker: state.quran_hifdh_tracker || get().quran_hifdh_tracker,
+              streak: state.streak || get().streak,
+            });
+
+            // Check for streak reset
+            get().checkStreakOnAppLoad();
+          } else {
+            // Pristine configuration seed
+            const defaultState = get();
+            await saveStateToFirestore({
+              app_meta: defaultState.app_meta,
+              quran_recite_tracker: defaultState.quran_recite_tracker,
+              quran_hifdh_tracker: defaultState.quran_hifdh_tracker,
+              streak: defaultState.streak,
+            }, currentUser.uid);
+          }
+          isInitialized = true;
+        } catch (error) {
+          console.error('Failed to load user records from Firestore:', error);
+          set({ firebaseError: 'Failed to synchronize with your Firestore database.' });
+        } finally {
+          set({ isFirebaseLoading: false });
+        }
+      } else {
+        // No authenticated session — pause auto-persistence routines and show login interface
+        isInitialized = false;
+        set({ user: null, isFirebaseLoading: false });
+      }
+    });
+  },
+
+  signInWithGoogle: async () => {
+    if (!auth || !googleProvider) {
+      set({ firebaseError: 'Authentication module is offline.' });
+      return;
+    }
     set({ isFirebaseLoading: true, firebaseError: null });
     try {
-      await ensureAnonymousAuth();
-      const state = await checkAndMigrateFromLocalStorage();
-      if (state) {
-        set({
-          app_meta: {
-            active_theme: state.app_meta?.active_theme ?? 'dark',
-            current_view_mode: state.app_meta?.current_view_mode ?? 'recite',
-            current_sub_tab: state.app_meta?.current_sub_tab ?? 'juz',
-            active_reading_page: state.app_meta?.active_reading_page ?? null,
-            is_history_view: state.app_meta?.is_history_view ?? false,
-          },
-          quran_recite_tracker: state.quran_recite_tracker || get().quran_recite_tracker,
-          quran_hifdh_tracker: state.quran_hifdh_tracker || get().quran_hifdh_tracker,
-          streak: state.streak || get().streak,
-        });
-
-        // Check for streak reset
-        get().checkStreakOnAppLoad();
-      } else {
-        // No remote data and nothing to migrate. Attempt to seed default config.
-        const defaultState = get();
-        await saveStateToFirestore({
-          app_meta: defaultState.app_meta,
-          quran_recite_tracker: defaultState.quran_recite_tracker,
-          quran_hifdh_tracker: defaultState.quran_hifdh_tracker,
-          streak: defaultState.streak,
-        });
-      }
-    } catch (error) {
-      console.error('Failed to load/initialize store from Firestore:', error);
-      set({ firebaseError: 'Failed to synchronize with your Firestore database.' });
+      await signInWithPopup(auth, googleProvider);
+    } catch (error: any) {
+      console.error('Google Sign-In sequence error:', error);
+      set({ firebaseError: error.message || 'Google Auth sequence terminated.' });
     } finally {
-      isInitialized = true;
+      set({ isFirebaseLoading: false });
+    }
+  },
+
+  logout: async () => {
+    if (!auth) return;
+    set({ isFirebaseLoading: true });
+    try {
+      await firebaseSignOut(auth);
+      // Clean, zero-leak wipe of memory states
+      set({
+        app_meta: {
+          active_theme: 'dark',
+          current_view_mode: 'recite',
+          current_sub_tab: 'juz',
+          active_reading_page: null,
+          is_history_view: false,
+        },
+        quran_recite_tracker: {
+          current_actual_page: 604,
+          completed_pages_history: [],
+          last_read_date: null,
+          khatm_cycle: 1,
+          khatm_history: [],
+        },
+        quran_hifdh_tracker: {
+          current_surah_id: 114,
+          current_ayah_id: 1,
+          memorized_ayahs_manifest: [],
+          last_hifdh_date: null,
+        },
+        streak: {
+          current_streak: 0,
+          last_streak_date: null,
+          reading_days: [],
+        },
+        user: null,
+        firebaseError: null,
+      });
+      isInitialized = false;
+    } catch (error: any) {
+      console.error('Logout error:', error);
+      set({ firebaseError: 'Google Sign-Out command failed.' });
+    } finally {
       set({ isFirebaseLoading: false });
     }
   }
 }));
 
-let saveTimeout: any = null;
-
 // Subscribe to state modifications and sync them to Firestore (debounced to protect quotas & prevent race conditions)
 useQuranStore.subscribe((state) => {
   if (!isInitialized) return;
+  if (!state.user) return; // Prevent saving when logged out
 
   if (saveTimeout) {
     clearTimeout(saveTimeout);
@@ -449,7 +530,7 @@ useQuranStore.subscribe((state) => {
         quran_recite_tracker: state.quran_recite_tracker,
         quran_hifdh_tracker: state.quran_hifdh_tracker,
         streak: state.streak,
-      });
+      }, state.user?.uid);
     } catch (error) {
       console.error('Failed to autosave store to Firestore:', error);
     }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useQuranStore } from '../../store/useQuranStore';
-import { getPage, getDisplayPage, getSurah, Page } from '../../assets/data/quran_core';
+import { getPage, getDisplayPage, getSurah, Page, fetchPageFromApi, apiPageCache } from '../../assets/data/quran_core';
 import ContextBar from './ContextBar';
 import AyahRow from './AyahRow';
 import { 
@@ -34,15 +34,63 @@ export default function ReadingCanvas() {
   const [showKhatmCelebration, setShowKhatmCelebration] = useState<boolean>(false);
   const [validatorActive, setValidatorActive] = useState<boolean>(false);
 
-  const pageData: Page = activePage !== null ? getPage(activePage) : getPage(604);
+  const [pageData, setPageData] = useState<Page>(() => {
+    return activePage !== null ? getPage(activePage) : getPage(604);
+  });
+  const [isFetchingPage, setIsFetchingPage] = useState<boolean>(false);
+  const [pageFetchError, setPageFetchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activePage === null) return;
+    let isMounted = true;
+
+    // Instantly set local/placeholder page so there is never a blank screen
+    const local = getPage(activePage);
+    setPageData(local);
+
+    if (activePage >= 602 && activePage <= 604) {
+      setIsFetchingPage(false);
+      setPageFetchError(null);
+      return;
+    }
+
+    if (apiPageCache[activePage]) {
+      setPageData(apiPageCache[activePage]);
+      setIsFetchingPage(false);
+      setPageFetchError(null);
+      return;
+    }
+
+    setIsFetchingPage(true);
+    setPageFetchError(null);
+
+    fetchPageFromApi(activePage)
+      .then((data) => {
+        if (isMounted) {
+          setPageData(data);
+          setIsFetchingPage(false);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to load page from Quran API:", err);
+        if (isMounted) {
+          setIsFetchingPage(false);
+          setPageFetchError("Loaded offline/placeholder fallback. Check connection for actual verses.");
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activePage]);
 
   // Group ayahs on this page by surah to allow clean section layout
   const surahGroups: { surahId: number; ayahs: typeof pageData.ayahs }[] = [];
   pageData.ayahs.forEach((ayah) => {
     let lastGroup = surahGroups[surahGroups.length - 1];
     if (!lastGroup || lastGroup.surahId !== ayah.surah_id) {
-      lastGroup = { surahId: ayah.surah_id, ayahs: [] };
-      surahGroups.push(lastGroup);
+       lastGroup = { surahId: ayah.surah_id, ayahs: [] };
+       surahGroups.push(lastGroup);
     }
     lastGroup.ayahs.push(ayah);
   });
@@ -144,6 +192,23 @@ export default function ReadingCanvas() {
       {/* Central Split Reading Canvas Container */}
       <section className="flex-1 overflow-y-auto px-10 py-8 z-10 custom-scrollbar relative flex flex-col items-center">
         <div className="w-full max-w-[850px] space-y-3 bg-dark-bg/40 rounded-2xl relative p-4 border border-dark-border/40">
+          
+          {/* Synchronizing indicators */}
+          {(isFetchingPage || pageFetchError) && (
+            <div className="flex items-center justify-center py-2.5 px-4 rounded-xl border border-neon-green/10 bg-dark-surface/90 space-x-2 text-[10px] font-mono tracking-wider animate-fadeIn select-none shadow-[0_0_15px_rgba(57,255,20,0.03)]">
+              {isFetchingPage ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 text-neon-green animate-spin" />
+                  <span className="text-[#a8eba0] font-bold">SYNCING REVELATIONS...</span>
+                </>
+              ) : (
+                <>
+                  <Info className="w-3.5 h-3.5 text-amber-500 font-bold" />
+                  <span className="text-dark-muted font-bold uppercase">{pageFetchError}</span>
+                </>
+              )}
+            </div>
+          )}
           
           {/* Grouped Ayah Verse Lists */}
           <div className="w-full space-y-12">

@@ -778,6 +778,93 @@ export const getPage = (actualPage: number): Page => {
   };
 };
 
+// Global cache for API-fetched pages
+export const apiPageCache: Record<number, Page> = {};
+
+// Clean Bismillah prefix and fetch actual pages from public Alquran API
+export const fetchPageFromApi = async (pageNumber: number): Promise<Page> => {
+  if (detailed_pages[pageNumber]) {
+    return detailed_pages[pageNumber];
+  }
+  if (apiPageCache[pageNumber]) {
+    return apiPageCache[pageNumber];
+  }
+
+  const arUrl = `https://api.alquran.cloud/v1/page/${pageNumber}/quran-uthmani`;
+  const enUrl = `https://api.alquran.cloud/v1/page/${pageNumber}/en.sahih`;
+
+  const [arRes, enRes] = await Promise.all([
+    fetch(arUrl),
+    fetch(enUrl)
+  ]);
+
+  if (!arRes.ok || !enRes.ok) {
+    throw new Error(`Failed to fetch page ${pageNumber} from Quran API.`);
+  }
+
+  const arData = await arRes.json();
+  const enData = await enRes.json();
+
+  if (arData.code !== 200 || enData.code !== 200) {
+    throw new Error(`API returned non-200 code for page ${pageNumber}.`);
+  }
+
+  const arAyahs = arData.data.ayahs;
+  const enAyahs = enData.data.ayahs;
+
+  const juz = juz_index.find(j => pageNumber >= j.page_start && pageNumber <= j.page_end) || juz_index[0];
+
+  const surahMap = new Map<number, PageOnSurah>();
+  const ayahs: Ayah[] = [];
+
+  const bismillahRegex = /^بِسْمِ\s+اللَّهِ\s+الرَّحْمَٰنِ\s+الرَّحِيمِ\s*/;
+
+  for (let i = 0; i < arAyahs.length; i++) {
+    const arAyah = arAyahs[i];
+    const enAyah = enAyahs[i];
+    const surahId = arAyah.surah.number;
+    const isSurahStart = arAyah.numberInSurah === 1;
+
+    if (!surahMap.has(surahId)) {
+      const surahRef = surah_index.find(s => s.surah_id === surahId);
+      surahMap.set(surahId, {
+        surah_id: surahId,
+        name_arabic: surahRef?.name_arabic || arAyah.surah.name.replace("سُورَةُ ", "").trim(),
+        name_english: surahRef?.name_english || arAyah.surah.englishName,
+        is_surah_start: isSurahStart
+      });
+    }
+
+    // Strip Bismillah prefix if it is the start of a surah (except Fatihah 1 and Tawbah 9)
+    let arabicText = arAyah.text;
+    if (isSurahStart && surahId !== 1 && surahId !== 9) {
+      arabicText = arabicText.replace(bismillahRegex, "").trim();
+    }
+
+    ayahs.push({
+      global_ayah_index: arAyah.number,
+      surah_id: surahId,
+      ayah_number: arAyah.numberInSurah,
+      arabic: arabicText,
+      translation: enAyah?.text || "",
+      juz: arAyah.juz,
+      hizb: Math.ceil((arAyah.hizbQuarter || 1) / 4),
+      rub: arAyah.hizbQuarter || 1,
+      sajda: typeof arAyah.sajda === 'boolean' ? arAyah.sajda : !!arAyah.sajda
+    });
+  }
+
+  const pageObj: Page = {
+    page_number: pageNumber,
+    juz_number: juz.juz_number,
+    surah_on_page: Array.from(surahMap.values()),
+    ayahs
+  };
+
+  apiPageCache[pageNumber] = pageObj;
+  return pageObj;
+};
+
 export const getJuzForPage = (actualPage: number): JuzEntry => {
   return juz_index.find(j => actualPage >= j.page_start && actualPage <= j.page_end) || juz_index[0];
 };
@@ -798,5 +885,5 @@ export const getSurah = (surahId: number): SurahEntry | undefined => {
 };
 
 export const getDisplayPage = (actualPage: number): number => {
-  return (604 - actualPage) + 1;
+  return actualPage;
 };

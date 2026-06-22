@@ -1,25 +1,26 @@
 {
   "collections": [
     {
-      "name": "users",
+      "name": "thartheelProfiles",
       "fields": {
-        "app_meta": "map",
-        "quran_recite_tracker": "map",
-        "quran_hifdh_tracker": "map",
-        "streak": "map",
-        "migratedFromLegacy": "boolean",
-        "updatedAt": "timestamp"
+        "userId": "string",
+        "appMeta": "map",
+        "reciteTracker": "map",
+        "hifdhTracker": "map",
+        "createdAt": "string",
+        "updatedAt": "string"
       }
     },
     {
-      "name": "users/{userId}/habit_logs",
+      "name": "thartheelLogs",
       "fields": {
+        "logId": "string",
+        "userId": "string",
         "habitId": "string",
         "date": "string",
-        "completed": "boolean",
-        "pageRead": "number",
-        "pagesCompleted": "number",
-        "timestamp": "timestamp"
+        "pagesCompleted": "array",
+        "ayahsMemorized": "array",
+        "durationMinutes": "number"
       }
     }
   ],

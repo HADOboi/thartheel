@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { getCurrentDateString, getYesterdayDateString, daysBetween } from '../utils/dateUtils';
-import { saveStateToFirestore, logPageCompletionToFirestore, loadStateFromFirestore } from '../firebase/firestore';
+import { saveStateToFirestore, logPageCompletionToFirestore, loadStateFromFirestore, logHifdhCompletionToFirestore } from '../firebase/firestore';
 import { auth, googleProvider } from '../firebase/config';
 import { signInWithPopup, signOut as firebaseSignOut, onAuthStateChanged, User } from 'firebase/auth';
 
@@ -365,6 +365,7 @@ export const useQuranStore = create<QuranStore>()((set, get) => ({
       newManifest = prevManifest.filter((m) => m !== key);
     } else {
       newManifest = [...prevManifest, key];
+      logHifdhCompletionToFirestore(key, getCurrentDateString());
     }
 
     return {
@@ -413,6 +414,19 @@ export const useQuranStore = create<QuranStore>()((set, get) => ({
           // Load existing structures or initialize brand new default user state if not exists
           const state = await loadStateFromFirestore(currentUser.uid);
           if (state) {
+            let loadedReciteTracker = state.quran_recite_tracker || get().quran_recite_tracker;
+
+            // Auto-heal profiles initialized during the buggy phase (where page is 1 but history is empty)
+            if (
+              loadedReciteTracker.current_actual_page === 1 &&
+              (!loadedReciteTracker.completed_pages_history || loadedReciteTracker.completed_pages_history.length === 0)
+            ) {
+              loadedReciteTracker = {
+                ...loadedReciteTracker,
+                current_actual_page: 604,
+              };
+            }
+
             set({
               app_meta: {
                 active_theme: state.app_meta?.active_theme ?? 'dark',
@@ -421,7 +435,7 @@ export const useQuranStore = create<QuranStore>()((set, get) => ({
                 active_reading_page: state.app_meta?.active_reading_page ?? null,
                 is_history_view: state.app_meta?.is_history_view ?? false,
               },
-              quran_recite_tracker: state.quran_recite_tracker || get().quran_recite_tracker,
+              quran_recite_tracker: loadedReciteTracker,
               quran_hifdh_tracker: state.quran_hifdh_tracker || get().quran_hifdh_tracker,
               streak: state.streak || get().streak,
             });
